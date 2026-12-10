@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import CompareYears from "./CompareYears";
 import Controls from "./Controls";
 import DataTable from "./DataTable";
+import FlowPanel from "./FlowPanel";
+import { flowView } from "./flow";
 import Legend from "./Legend";
 import PinnedPanel from "./PinnedPanel";
 import RankChart from "./RankChart";
@@ -11,7 +13,8 @@ import { latestFullYear } from "./format";
 import { allYears, percentChange, stationValue, PIN_COLORS } from "./metrics";
 import { readUrlState, writeUrlState } from "./urlState";
 import type {
-  ColorMode, CompareView, GeoLayout, Layout, MapStyle, MapView, Metric, Ridership, ViewMode,
+  ColorMode, CompareView, FlowData, FlowMode, FlowView, GeoLayout, Layout, MapStyle, MapView,
+  Metric, Ridership, ViewMode,
 } from "./types";
 
 // The geographic map pulls in MapLibre, so it only loads when it is opened.
@@ -27,6 +30,10 @@ export default function App() {
   const [pickedYear, setPickedYear] = useState<number | null>(initial.year ?? null);
   const [metric, setMetric] = useState<Metric>(initial.metric ?? "avg");
   const [colorMode, setColorMode] = useState<ColorMode>(initial.colours ?? "off");
+  const [flowMode, setFlowMode] = useState<FlowMode>(initial.flow ?? "off");
+  const [focus, setFocus] = useState<string | null>(initial.focus ?? null);
+  const [flows, setFlows] = useState<FlowData | null>(null);
+  const [flowError, setFlowError] = useState(false);
   const [pinned, setPinned] = useState<string[]>(initial.pinned ?? []);
   const [compareYear, setCompareYear] = useState(initial.compareYear ?? 2019);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -49,6 +56,20 @@ export default function App() {
       })
       .catch((reason: unknown) => setError(String(reason)));
   }, []);
+
+  // Station-to-station flows are a bigger file, so load them only when needed.
+  useEffect(() => {
+    if (flowMode === "off" || flows || flowError) return;
+    let live = true;
+    fetch("/data/flows.json")
+      .then((response) => response.json())
+      .then((next: FlowData) => { if (live) setFlows(next); })
+      .catch((reason: unknown) => {
+        console.error("flows", reason);
+        if (live) setFlowError(true);
+      });
+    return () => { live = false; };
+  }, [flowMode, flows, flowError]);
 
   const years = useMemo(() => (data ? allYears(data) : []), [data]);
   const year = pickedYear ?? (data ? latestFullYear(data) : null);
@@ -84,8 +105,10 @@ export default function App() {
       colours: colorMode,
       map: mapStyle,
       view: viewMode,
+      flow: flowMode,
+      focus: focus ?? undefined,
     });
-  }, [pickedYear, metric, pinned, compareYear, colorMode, mapStyle, viewMode]);
+  }, [pickedYear, metric, pinned, compareYear, colorMode, mapStyle, viewMode, flowMode, focus]);
 
   useEffect(() => {
     if (!playing || years.length === 0 || year === null) return;
@@ -100,6 +123,7 @@ export default function App() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setPinned([]);
+        setFocus(null);
         setPlaying(false);
       }
     };
@@ -127,14 +151,22 @@ export default function App() {
   const compare: CompareView = { a: compareYear, b: year, aValue, bValue: value, change };
 
   const view: MapView = { metric, year, value, compare };
+  const flow: FlowView | null = flows ? flowView(flows, year, metric, flowMode, focus) : null;
+  const focusName = focus ? names.get(focus) ?? focus : null;
   const busiest = Math.max(1, ...Object.values(value).map((entry) => entry ?? 0));
   const partial = data.meta.partialYears.find((entry) => entry.year === year) ?? null;
   const pinColor = (code: string) => PIN_COLORS[pinned.indexOf(code)] ?? PIN_COLORS[0];
-  const pickStation = (code: string) => setPinned((current) => (
-    current.includes(code)
-      ? current.filter((entry) => entry !== code)
-      : current.length >= 4 ? current : [...current, code]
-  ));
+  const pickStation = (code: string) => {
+    if (flowMode !== "off") {
+      setFocus((current) => (current === code ? null : code));
+      return;
+    }
+    setPinned((current) => (
+      current.includes(code)
+        ? current.filter((entry) => entry !== code)
+        : current.length >= 4 ? current : [...current, code]
+    ));
+  };
 
   const ranked = layout.stations.map((station) => ({
     code: station.code,
@@ -242,6 +274,7 @@ export default function App() {
               pinned={pinned}
               hovered={hovered}
               colorMode={colorMode}
+              flow={flow}
               onHover={setHovered}
               onPin={pickStation}
             />
@@ -255,6 +288,7 @@ export default function App() {
                 pinned={pinned}
                 hovered={hovered}
                 colorMode={colorMode}
+                flow={flow}
                 onHover={setHovered}
                 onPin={pickStation}
               />
@@ -283,7 +317,26 @@ export default function App() {
             onMetric={setMetric}
             colorMode={colorMode}
             onColorMode={setColorMode}
+            flowMode={flowMode}
+            onFlowMode={(next) => {
+              setFlowMode(next);
+              if (next === "off") setFocus(null);
+            }}
             partialMonths={partial ? partial.months : null}
+          />
+
+          <FlowPanel
+            flow={flow}
+            flowMode={flowMode}
+            focusName={focusName}
+            loading={!flows && !flowError}
+            error={flowError}
+            year={year}
+            metric={metric}
+            nameOf={(code) => names.get(code) ?? code}
+            onHover={setHovered}
+            onPick={(code) => setFocus(code)}
+            onClear={() => setFocus(null)}
           />
 
           <CompareYears
@@ -309,7 +362,7 @@ export default function App() {
             year={year}
           />
 
-          <Legend layout={layout} busiest={busiest} />
+          <Legend layout={layout} busiest={busiest} flowActive={flowMode !== "off"} />
 
           <section className="exports">
             <h2>Export</h2>

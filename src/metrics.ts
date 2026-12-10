@@ -11,6 +11,12 @@ export function randomColor(code: string): string {
   return `hsl(${((seed * 137.508) % 360).toFixed(0)} 68% 46%)`;
 }
 
+/** Shade for flow mode: pale for a weak flow, dark orange for the strongest. */
+export function flowColor(share: number): string {
+  const weight = Math.sqrt(Math.min(1, Math.max(0, share)));
+  return `hsl(24 85% ${(90 - 48 * weight).toFixed(0)}%)`;
+}
+
 export interface TrendPoint {
   label: string;
   value: number;

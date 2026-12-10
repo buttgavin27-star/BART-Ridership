@@ -9,8 +9,8 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { Feature, FeatureCollection, Point } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatMonth, formatNumber, formatPercent } from "./format";
-import { PIN_COLORS, randomColor } from "./metrics";
-import type { ColorMode, GeoLayout, Layout, MapView, Ridership } from "./types";
+import { flowColor, PIN_COLORS, randomColor } from "./metrics";
+import type { ColorMode, FlowView, GeoLayout, Layout, MapView, Ridership } from "./types";
 
 const MAX_RADIUS = 20;
 const MIN_RADIUS = 3;
@@ -43,6 +43,8 @@ interface StationProps {
   transfer: boolean;
   pin: string;
   pinRadius: number;
+  focus: boolean;
+  focusRadius: number;
 }
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -61,12 +63,14 @@ interface Props {
   pinned: string[];
   hovered: string | null;
   colorMode: ColorMode;
+  /** Set when flow mode has a chosen station; sizes and shades the circles. */
+  flow: FlowView | null;
   onHover: (code: string | null) => void;
   onPin: (code: string) => void;
 }
 
 export default function GeoMap({
-  layout, geo, data, view, pinned, hovered, colorMode, onHover, onPin,
+  layout, geo, data, view, pinned, hovered, colorMode, flow, onHover, onPin,
 }: Props) {
   const holderRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -177,6 +181,18 @@ export default function GeoMap({
         },
       });
       map.addLayer({
+        id: "flow-focus",
+        type: "circle",
+        source: "stations",
+        filter: ["==", ["get", "focus"], true],
+        paint: {
+          "circle-radius": ["get", "focusRadius"],
+          "circle-color": "rgba(0,0,0,0)",
+          "circle-stroke-color": "#1f2933",
+          "circle-stroke-width": 2.5,
+        },
+      });
+      map.addLayer({
         id: "stations",
         type: "circle",
         source: "stations",
@@ -240,13 +256,16 @@ export default function GeoMap({
     const map = mapRef.current;
     if (!map || !ready) return;
 
-    const maxBasis = Math.max(1, ...Object.values(view.value).map((entry) => entry ?? 0));
+    const maxBasis = flow
+      ? flow.max
+      : Math.max(1, ...Object.values(view.value).map((entry) => entry ?? 0));
 
     const features: Feature<Point, StationProps>[] = [];
     for (const station of layout.stations) {
       const latlng = geo.stations[station.code];
       if (!latlng) continue;
-      const radius = radiusFor(view.value[station.code] ?? 0, maxBasis);
+      const basis = (flow ? flow.value[station.code] : view.value[station.code]) ?? 0;
+      const radius = radiusFor(basis, maxBasis);
       const pinIndex = pinned.indexOf(station.code);
       features.push({
         type: "Feature",
@@ -255,11 +274,17 @@ export default function GeoMap({
           name: station.name,
           radius,
           ring: radius + 3,
-          fill: fills.get(station.code) ?? "#ffffff",
+          fill: flow
+            ? station.code === flow.focus
+              ? "#1f2933"
+              : flowColor((flow.value[station.code] ?? 0) / flow.max)
+            : fills.get(station.code) ?? "#ffffff",
           opacity: hovered !== null && hovered !== station.code ? 0.3 : 1,
           transfer: station.transfer,
           pin: pinIndex >= 0 ? PIN_COLORS[pinIndex] ?? PIN_COLORS[0] : "",
           pinRadius: radius + 5.5,
+          focus: flow?.focus === station.code,
+          focusRadius: radius + 7,
         },
         geometry: { type: "Point", coordinates: [latlng[1], latlng[0]] },
       });
@@ -290,6 +315,10 @@ export default function GeoMap({
       ? `avg monthly riders in ${view.year}`
       : `riders in ${view.year}`;
     const change = view.compare.change[hovered] ?? null;
+    const flowLine = flow && hovered !== flow.focus
+      ? `<p class="tooltip-flow"><strong>${formatNumber(flow.value[hovered] ?? 0)}</strong> ${
+        flow.mode === "out" ? "to" : "from"} ${byCode.get(flow.focus)?.name ?? flow.focus}</p>`
+      : "";
     const value = `<p class="tooltip-value">${stats
       ? formatNumber(view.metric === "avg" ? stats.avgMonthly : stats.total)
       : "No data"}<span> ${metricLabel}</span></p>
@@ -300,10 +329,10 @@ export default function GeoMap({
       .setLngLat([latlng[1], latlng[0]])
       .setHTML(`<p class="tooltip-name">${station.name}</p>
         <p class="tooltip-lines">${lines} line${station.lines.length > 1 ? "s" : ""}</p>
-        ${value}${opened && opened !== data.meta.firstMonth
+        ${flowLine}${value}${opened && opened !== data.meta.firstMonth
         ? `<p class="tooltip-note">Opened ${formatMonth(opened)}</p>` : ""}`)
       .addTo(map);
-  }, [ready, view, pinned, hovered, layout, geo, data, byCode, lineById, fills]);
+  }, [ready, view, pinned, hovered, layout, geo, data, byCode, lineById, fills, flow]);
 
   return (
     <div className="map geo-map">

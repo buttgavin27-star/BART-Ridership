@@ -125,6 +125,12 @@ a:focus-visible {
   stroke-width: 2.5;
 }
 
+.flow-focus {
+  fill: none;
+  stroke: #1f2933;
+  stroke-width: 2.5;
+}
+
 .station {
   cursor: pointer;
   outline: none;
@@ -202,6 +208,89 @@ a:focus-visible {
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
+}
+
+.tooltip .tooltip-flow,
+.geo-tip .tooltip-flow {
+  margin-top: 6px;
+  color: #8a4b00;
+  font-size: 12px;
+}
+
+.tooltip-flow strong {
+  font-size: 14px;
+}
+
+.flow-total {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.flow-total span {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.flow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.flow-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.flow-list button:hover {
+  background: #efede8;
+}
+
+.flow-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.flow-bar {
+  display: block;
+  height: 7px;
+  border-radius: 999px;
+  background: #eeece6;
+  overflow: hidden;
+}
+
+.flow-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.flow-value {
+  text-align: right;
+}
+
+.flow-value em {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  font-style: normal;
 }
 
 .panel {

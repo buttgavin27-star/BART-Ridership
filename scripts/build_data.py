@@ -3,6 +3,7 @@
 
 Reads Data/ridership_<year>/Ridership_<year><MM>.xlsx and writes:
     public/data/ridership.json         months, stations, monthly + yearly stats
+    public/data/flows.json             yearly origin-destination flows
     public/data/station_crosswalk.csv  station code -> display name
 
 Output goes to public/data/, not data/: on macOS "data" would resolve into the
@@ -83,10 +84,11 @@ def header_row(grid, codes):
 
 
 def read_sheet(grid, codes):
-    """Return (entries, exits) summed over an OD matrix.
+    """Return (entries, exits, od) summed over an OD matrix.
 
     Rows are exit stations, columns entry stations, so a station's exits are its
-    row total and its entries are its column total.
+    row total and its entries are its column total. od[(exit, entry)] is the
+    number of riders who got on at entry and off at exit.
     """
     header = header_row(grid, codes)
     columns = {}
@@ -95,7 +97,7 @@ def read_sheet(grid, codes):
         if code in codes:
             columns[j] = code
 
-    entries, exits = {}, {}
+    entries, exits, od = {}, {}, {}
     for row in grid[header + 1:]:
         station = norm_code(row[0]) if row else None
         if station not in codes:
@@ -109,9 +111,11 @@ def read_sheet(grid, codes):
                 raise ValueError("%r -> %r is not a count: %r" % (station, code, value))
             entries[code] = entries.get(code, 0) + value
             exits[station] += value
+            if value:
+                od[(station, code)] = od.get((station, code), 0) + value
     if not entries or not exits:
         raise ValueError("OD matrix has no station rows or columns")
-    return entries, exits
+    return entries, exits, od
 
 
 def read_month(path, codes):
@@ -153,17 +157,18 @@ def weekday_ratio(sheets, year, month):
 
 
 def scale_daytypes(sheets, weekdays, year, month):
-    """Rebuild monthly (entries, exits) from a weekday count and day-type sheets."""
+    """Rebuild monthly (entries, exits, od) from a weekday count and day-type sheets."""
     _, n_sat, n_sun = day_counts(year, month)
+    weights = ((weekdays, "weekday"), (n_sat, "saturday"), (n_sun, "sunday"))
     rebuilt = []
-    for i in (0, 1):
-        weekday = sheets["weekday"][i]
-        saturday = sheets["saturday"][i]
-        sunday = sheets["sunday"][i]
-        rebuilt.append({code: value * weekdays
-                        + saturday.get(code, 0) * n_sat
-                        + sunday.get(code, 0) * n_sun
-                        for code, value in weekday.items()})
+    for i in (0, 1, 2):
+        part = {}
+        for weight, kind in weights:
+            if not weight:
+                continue
+            for key, value in sheets[kind][i].items():
+                part[key] = part.get(key, 0) + value * weight
+        rebuilt.append(part)
     return tuple(rebuilt)
 
 
@@ -184,7 +189,7 @@ def build_series(months, sheets, stations):
     for code in stations:
         series, opened = [], None
         for key in months:
-            entries, exits = sheets[key]["total"]
+            entries, exits, _ = sheets[key]["total"]
             entry, exit_ = entries.get(code), exits.get(code)
             if entry is None and exit_ is None:
                 series.append(None)  # station not in this month's matrix
@@ -196,6 +201,19 @@ def build_series(months, sheets, stations):
         monthly[code] = series
         first_month[code] = opened
     return monthly, first_month
+
+
+def build_flows(months, sheets):
+    """flows[year][entry][exit] = riders who entered at entry and exited at exit."""
+    flows = {}
+    for key in months:
+        per_entry = flows.setdefault(key[:4], {})
+        for (exit_, entry), value in sheets[key]["total"][2].items():
+            row = per_entry.setdefault(entry, {})
+            row[exit_] = row.get(exit_, 0) + value
+    return {year: {entry: {exit_: int(round(value)) for exit_, value in row.items() if value > 0}
+                   for entry, row in per_entry.items()}
+            for year, per_entry in flows.items()}
 
 
 def build_yearly(months, monthly, stations):
@@ -236,7 +254,7 @@ def build_yearly(months, monthly, stations):
     return yearly
 
 
-def validate(months, sheets, monthly, stations, first_month, json_path):
+def validate(months, sheets, monthly, stations, first_month, json_path, flows, flow_path):
     print("Validation")
     print("==========")
     print("- months: %d (%s .. %s)" % (len(months), months[0], months[-1]))
@@ -256,7 +274,7 @@ def validate(months, sheets, monthly, stations, first_month, json_path):
             fail("%s series is not aligned to months" % code)
 
     for key in months:
-        entries, exits = sheets[key]["total"]
+        entries, exits, _ = sheets[key]["total"]
         if abs(sum(entries.values()) - sum(exits.values())) > 1.0:
             fail("%s: entries and exits totals differ" % key)
         opened = [c for c in stations if first_month[c] and first_month[c] <= key]
@@ -275,10 +293,37 @@ def validate(months, sheets, monthly, stations, first_month, json_path):
     else:
         print("- spot check 2019-01 RM -> BK = 8,789 OK")
 
+    # Every yearly flow column must add up to that station's entries, and the
+    # yearly flow table must add up to the yearly ridership total.
+    for year, per_entry in flows.items():
+        indexes = [i for i, key in enumerate(months) if key.startswith(year)]
+        annual = sum(sum(row.values()) for row in per_entry.values())
+        # One trip is one flow, but ridership counts it twice (an entry and an exit).
+        expected = sum(monthly[c][i][0]
+                       for c in stations for i in indexes if monthly[c][i] is not None)
+        if abs(annual - expected) > max(40, expected * 0.001):
+            fail("%s: flow total %d does not match ridership total %d" % (year, annual, expected))
+        for code in stations:
+            entering = sum(per_entry.get(code, {}).values())
+            leaving = sum(row.get(code, 0) for row in per_entry.values())
+            entries = sum(monthly[code][i][0] for i in indexes if monthly[code][i] is not None)
+            exits = sum(monthly[code][i][1] for i in indexes if monthly[code][i] is not None)
+            if abs(entering - entries) > max(10, entries * 0.002):
+                fail("%s: flow entries for %s are %d, expected about %d"
+                     % (year, code, entering, entries))
+            if abs(leaving - exits) > max(10, exits * 0.002):
+                fail("%s: flow exits for %s are %d, expected about %d"
+                     % (year, code, leaving, exits))
+
     size = os.path.getsize(json_path) / 1024.0
     print("- payload: %.1f KB" % size)
     if size >= 1024:
         fail("ridership.json is %.1f KB (limit 1 MB)" % size)
+
+    flow_size = os.path.getsize(flow_path) / 1024.0
+    print("- flows payload: %.1f KB" % flow_size)
+    if flow_size >= 2048:
+        fail("flows.json is %.1f KB (limit 2 MB)" % flow_size)
 
     if PROBLEMS:
         print("\nFAILURES")
@@ -316,6 +361,7 @@ def main():
 
     monthly, first_month = build_series(months, sheets, stations)
     yearly = build_yearly(months, monthly, stations)
+    flows = build_flows(months, sheets)
 
     partial = [{"year": y, "months": sum(1 for m in months if m.startswith(str(y)))}
                for y in YEARS
@@ -347,13 +393,28 @@ def main():
         json.dump(payload, handle, separators=(",", ":"))
         handle.write("\n")
 
+    months_by_year = {}
+    for key in months:
+        months_by_year[key[:4]] = months_by_year.get(key[:4], 0) + 1
+    flow_path = os.path.join(OUT, "flows.json")
+    with open(flow_path, "w") as handle:
+        json.dump({
+            "meta": {
+                "metric": "riders per year between two stations",
+                "layout": "years[year][entry][exit] = riders",
+                "monthsByYear": months_by_year,
+            },
+            "years": flows,
+        }, handle, separators=(",", ":"))
+        handle.write("\n")
+
     with open(os.path.join(OUT, "station_crosswalk.csv"), "w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(["station_code", "station_name", "first_month"])
         for station in payload["stations"]:
             writer.writerow([station["code"], station["name"], station["firstMonth"] or ""])
 
-    validate(months, sheets, monthly, stations, first_month, json_path)
+    validate(months, sheets, monthly, stations, first_month, json_path, flows, flow_path)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-import type { ColorMode, Metric } from "./types";
+import type { ColorMode, FlowMode, Metric } from "./types";
 
 interface Props {
   years: number[];
@@ -10,12 +10,14 @@ interface Props {
   onMetric: (metric: Metric) => void;
   colorMode: ColorMode;
   onColorMode: (mode: ColorMode) => void;
+  flowMode: FlowMode;
+  onFlowMode: (mode: FlowMode) => void;
   partialMonths: number | null;
 }
 
 export default function Controls({
   years, year, onYear, playing, onTogglePlay, metric, onMetric,
-  colorMode, onColorMode, partialMonths,
+  colorMode, onColorMode, flowMode, onFlowMode, partialMonths,
 }: Props) {
   return (
     <section className="controls" aria-label="Map controls">
@@ -57,6 +59,15 @@ export default function Controls({
           <button key={entry} type="button" aria-pressed={colorMode === entry}
             onClick={() => onColorMode(entry)}>
             {entry === "off" ? "None" : entry === "random" ? "Random" : "Lines"}
+          </button>
+        ))}
+      </div>
+
+      <div className="segmented triple" role="group" aria-label="Flow mode">
+        {(["off", "out", "in"] as FlowMode[]).map((entry) => (
+          <button key={entry} type="button" aria-pressed={flowMode === entry}
+            onClick={() => onFlowMode(entry)}>
+            {entry === "off" ? "No flow" : entry === "out" ? "Outflow" : "Inflow"}
           </button>
         ))}
       </div>

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { formatMonth, formatNumber, formatPercent } from "./format";
-import { PIN_COLORS, randomColor } from "./metrics";
-import type { ColorMode, Layout, MapView, Ridership } from "./types";
+import { flowColor, PIN_COLORS, randomColor } from "./metrics";
+import type { ColorMode, FlowView, Layout, MapView, Ridership } from "./types";
 
 const MAX_RADIUS = 20;
 const MIN_RADIUS = 3;
@@ -54,12 +54,14 @@ interface Props {
   pinned: string[];
   hovered: string | null;
   colorMode: ColorMode;
+  /** Set when flow mode has a chosen station; sizes and shades the circles. */
+  flow: FlowView | null;
   onHover: (code: string | null) => void;
   onPin: (code: string) => void;
 }
 
 export default function SystemMap({
-  layout, data, view, pinned, hovered, colorMode, onHover, onPin,
+  layout, data, view, pinned, hovered, colorMode, flow, onHover, onPin,
 }: Props) {
   const [cursor, setCursor] = useState<{ code: string; x: number; y: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -75,6 +77,14 @@ export default function SystemMap({
   );
 
   const fills = useMemo(() => {
+    if (flow) {
+      return new Map(layout.stations.map((station) => [
+        station.code,
+        station.code === flow.focus
+          ? "#1f2933"
+          : flowColor((flow.value[station.code] ?? 0) / flow.max),
+      ]));
+    }
     const byLine = new Map(layout.lines.map((line) => [line.id, line.color]));
     return new Map(layout.stations.map((station) => [
       station.code,
@@ -84,7 +94,7 @@ export default function SystemMap({
           ? byLine.get(station.lines[0]) ?? "#ffffff"
           : randomColor(station.code),
     ]));
-  }, [layout, colorMode]);
+  }, [layout, colorMode, flow]);
 
   const pointer = (event: ReactMouseEvent) => {
     const rect = wrapRef.current?.getBoundingClientRect();
@@ -116,6 +126,9 @@ export default function SystemMap({
     }
     const change = view.compare.change[entry.code];
     if (change !== null) spoken.push(`${formatPercent(change)} change from ${view.compare.a}`);
+    if (flow && entry.code !== flow.focus) {
+      spoken.push(`${formatNumber(flow.value[entry.code] ?? 0)} riders ${flow.mode === "out" ? "to" : "from"} ${byCode.get(flow.focus)?.name ?? flow.focus}`);
+    }
     return spoken.join(", ");
   };
 
@@ -159,9 +172,11 @@ export default function SystemMap({
     };
   }), [layout, laneAt]);
 
-  const maxBasis = Math.max(1, ...Object.values(view.value).map((entry) => entry ?? 0));
+  const maxBasis = flow
+    ? flow.max
+    : Math.max(1, ...Object.values(view.value).map((entry) => entry ?? 0));
   const radius = (code: string) => {
-    const basis = view.value[code] ?? 0;
+    const basis = (flow ? flow.value[code] : view.value[code]) ?? 0;
     return basis > 0
       ? Math.max(MIN_RADIUS, MAX_RADIUS * Math.sqrt(basis / maxBasis))
       : MIN_RADIUS;
@@ -230,7 +245,7 @@ export default function SystemMap({
             const pinIndex = pinned.indexOf(entry.code);
             const dimmed = hovered !== null && hovered !== entry.code;
             const lines = entry.lines.map((id) => lineById.get(id)?.name).join(" · ");
-            const palette = colorMode === "lines" && entry.lines.length > 1
+            const palette = !flow && colorMode === "lines" && entry.lines.length > 1
               ? entry.lines
                 .map((id) => lineById.get(id)?.color)
                 .filter((color): color is string => Boolean(color))
@@ -295,6 +310,7 @@ export default function SystemMap({
               >
                 <circle r={Math.max(r + 4, 12)} fill="transparent" />
                 {entry.transfer && <circle r={r + 4} className="transfer-ring" />}
+                {flow?.focus === entry.code && <circle r={r + 7} className="flow-focus" />}
                 {pinIndex >= 0 && (
                   <circle r={r + 5.5} className="pin-ring" stroke={PIN_COLORS[pinIndex]} />
                 )}
@@ -352,6 +368,12 @@ export default function SystemMap({
             {station.lines.map((id) => lineById.get(id)?.name).join(" · ")} line
             {station.lines.length > 1 ? "s" : ""}
           </p>
+          {flow && hovered !== flow.focus && (
+            <p className="tooltip-flow">
+              <strong>{formatNumber(flow.value[hovered] ?? 0)}</strong>
+              {" "}{flow.mode === "out" ? "to" : "from"} {byCode.get(flow.focus)?.name ?? flow.focus}
+            </p>
+          )}
           <p className="tooltip-value">
             {stats ? formatNumber(view.metric === "avg" ? stats.avgMonthly : stats.total) : "No data"}
             <span> {metricLabel}</span>

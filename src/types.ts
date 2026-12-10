@@ -6,6 +6,9 @@ export type ColorMode = "lines" | "random" | "off";
 /** Which panel fills the stage. */
 export type ViewMode = "map" | "table" | "chart";
 
+/** Flow mode: off, riders leaving a station, or riders arriving at it. */
+export type FlowMode = "off" | "out" | "in";
+
 export interface Line {
   id: string;
   name: string;
@@ -69,6 +72,21 @@ export interface Ridership {
   stations: { code: string; name: string; firstMonth: string | null }[];
   monthly: Record<string, ([number, number] | null)[]>;
   yearly: Record<string, Record<string, YearStats>>;
+}
+
+/** Yearly origin-destination counts: years[year][entry][exit] = riders. */
+export interface FlowData {
+  meta: { metric: string; layout: string; monthsByYear: Record<string, number> };
+  years: Record<string, Record<string, Record<string, number>>>;
+}
+
+/** Riders travelling between one chosen station and every other station. */
+export interface FlowView {
+  mode: "out" | "in";
+  focus: string;
+  value: Record<string, number>;
+  total: number;
+  max: number;
 }
 
 export interface CompareView {
