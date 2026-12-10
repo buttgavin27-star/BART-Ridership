@@ -1,0 +1,65 @@
+import type { ColorMode, Metric } from "./types";
+
+interface Props {
+  years: number[];
+  year: number;
+  onYear: (year: number) => void;
+  playing: boolean;
+  onTogglePlay: () => void;
+  metric: Metric;
+  onMetric: (metric: Metric) => void;
+  colorMode: ColorMode;
+  onColorMode: (mode: ColorMode) => void;
+  partialMonths: number | null;
+}
+
+export default function Controls({
+  years, year, onYear, playing, onTogglePlay, metric, onMetric,
+  colorMode, onColorMode, partialMonths,
+}: Props) {
+  return (
+    <section className="controls" aria-label="Map controls">
+      <div className="year-row">
+        <span className="year-value">{year}</span>
+        <button type="button" className="play" onClick={onTogglePlay}
+          aria-label={playing ? "Pause" : "Play through the years"}>
+          {playing ? "❚❚" : "▶"}
+        </button>
+        {partialMonths !== null && (
+          <span className="badge">{partialMonths} of 12 months</span>
+        )}
+      </div>
+
+      <input
+        type="range"
+        min={0}
+        max={years.length - 1}
+        step={1}
+        value={Math.max(0, years.indexOf(year))}
+        onChange={(event) => onYear(years[Number(event.target.value)])}
+        aria-label="Year"
+      />
+      <div className="year-ticks" aria-hidden="true">
+        {years.map((entry) => <span key={entry}>{String(entry).slice(2)}</span>)}
+      </div>
+
+      <div className="segmented metric" role="group" aria-label="Metric">
+        <button type="button" aria-pressed={metric === "avg"} onClick={() => onMetric("avg")}>
+          Avg monthly
+        </button>
+        <button type="button" aria-pressed={metric === "total"} onClick={() => onMetric("total")}>
+          Year total
+        </button>
+      </div>
+
+      <div className="segmented triple" role="group" aria-label="Station colour">
+        {(["off", "random", "lines"] as ColorMode[]).map((entry) => (
+          <button key={entry} type="button" aria-pressed={colorMode === entry}
+            onClick={() => onColorMode(entry)}>
+            {entry === "off" ? "None" : entry === "random" ? "Random" : "Lines"}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}

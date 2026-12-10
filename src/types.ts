@@ -1,0 +1,88 @@
+export type LabelSide = "left" | "right" | "top" | "bottom";
+export type Metric = "avg" | "total";
+/** How stations are coloured on the map and in the rank chart. */
+export type ColorMode = "lines" | "random" | "off";
+
+/** Which panel fills the stage. */
+export type ViewMode = "map" | "table" | "chart";
+
+export interface Line {
+  id: string;
+  name: string;
+  color: string;
+  label: string;
+  /** Stations the line calls at, in order. */
+  stations: string[];
+  /** Drawing geometry, including non-station bend points. */
+  path: [number, number][];
+}
+
+export interface Station {
+  code: string;
+  name: string;
+  x: number;
+  y: number;
+  labelSide: LabelSide;
+  lines: string[];
+  transfer: boolean;
+}
+
+export interface Layout {
+  width: number;
+  height: number;
+  lines: Line[];
+  stations: Station[];
+}
+
+export type MapStyle = "schematic" | "geo";
+
+/** Geographic view: official station coordinates and real track alignments. */
+export interface GeoLayout {
+  stations: Record<string, [number, number]>;
+  lines: { id: string; color: string; points: [number, number][] }[];
+}
+
+export interface YearStats {
+  months: number;
+  entries: number;
+  exits: number;
+  total: number;
+  avgMonthly: number;
+  estimated: boolean;
+  rank?: number;
+  pctOf2019: number | null;
+}
+
+export interface Ridership {
+  meta: {
+    months: number;
+    firstMonth: string;
+    lastMonth: string;
+    missingMonths: string[];
+    partialYears: { year: number; months: number }[];
+    estimatedMonths: string[];
+    stations: number;
+    metric: string;
+    rankBy: string;
+  };
+  months: string[];
+  stations: { code: string; name: string; firstMonth: string | null }[];
+  monthly: Record<string, ([number, number] | null)[]>;
+  yearly: Record<string, Record<string, YearStats>>;
+}
+
+export interface CompareView {
+  a: number;
+  b: number;
+  aValue: Record<string, number | null>;
+  bValue: Record<string, number | null>;
+  change: Record<string, number | null>;
+}
+
+/** Everything the map needs to encode one frame. */
+export interface MapView {
+  metric: Metric;
+  year: number;
+  value: Record<string, number | null>;
+  compare: CompareView;
+}
