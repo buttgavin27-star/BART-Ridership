@@ -54,7 +54,8 @@ export default function Controls({
         </button>
       </div>
 
-      <div className="segmented triple" role="group" aria-label="Station colour">
+      <span className="control-label" id="color-label">Color</span>
+      <div className="segmented triple" role="group" aria-labelledby="color-label">
         {(["off", "random", "lines"] as ColorMode[]).map((entry) => (
           <button key={entry} type="button" aria-pressed={colorMode === entry}
             onClick={() => onColorMode(entry)}>
@@ -63,7 +64,8 @@ export default function Controls({
         ))}
       </div>
 
-      <div className="segmented triple" role="group" aria-label="Flow mode">
+      <span className="control-label" id="flow-label">Flow</span>
+      <div className="segmented triple" role="group" aria-labelledby="flow-label">
         {(["off", "out", "in"] as FlowMode[]).map((entry) => (
           <button key={entry} type="button" aria-pressed={flowMode === entry}
             onClick={() => onFlowMode(entry)}>
