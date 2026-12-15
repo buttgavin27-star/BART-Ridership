@@ -116,13 +116,13 @@ export default function SystemMap({
   /** Spoken label: name, lines and the figures for the current frame. */
   const describe = (entry: Layout["stations"][number], lines: string) => {
     const spoken = [entry.name, `${lines} line${entry.lines.length > 1 ? "s" : ""}`];
-    const stats = data.yearly[entry.code]?.[String(view.year)];
     const amount = view.value[entry.code];
-    if (stats && amount !== null) {
-      spoken.push(`${view.metric === "avg" ? "average monthly" : "total"} ridership ${formatNumber(amount)}`);
-      if (stats.rank) spoken.push(`rank ${stats.rank} of ${layout.stations.length}`);
+    if (amount !== null) {
+      spoken.push(`${view.valueName} ${formatNumber(amount)}`);
+      const rank = view.rank[entry.code];
+      if (rank) spoken.push(`rank ${rank} of ${layout.stations.length}`);
     } else {
-      spoken.push("no data for this year");
+      spoken.push(`no data for ${view.periodLabel}`);
     }
     const change = view.compare.change[entry.code];
     if (change !== null) spoken.push(`${formatPercent(change)} change from ${view.compare.a}`);
@@ -184,7 +184,8 @@ export default function SystemMap({
 
 
   const station = hovered ? byCode.get(hovered) : undefined;
-  const stats = hovered ? data.yearly[hovered]?.[String(view.year)] : undefined;
+  const amount = hovered ? view.value[hovered] ?? null : null;
+  const rank = hovered ? view.rank[hovered] ?? null : null;
   const opened = hovered
     ? data.stations.find((entry) => entry.code === hovered)?.firstMonth
     : null;
@@ -200,10 +201,6 @@ export default function SystemMap({
     return { code: hovered, x: hoveredStation.x * scale, y: hoveredStation.y * scale };
   }, [hovered, cursor, byCode, layout.width]);
 
-  const metricLabel = view.metric === "avg"
-    ? `avg monthly riders in ${view.year}`
-    : `riders in ${view.year}`;
-
   return (
     <div className="map" ref={wrapRef}>
       <svg
@@ -211,7 +208,7 @@ export default function SystemMap({
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         className="system-map"
         role="img"
-        aria-label={`Schematic BART map, ${view.year} ridership by station, change from ${view.compare.a}`}
+        aria-label={`Schematic BART map, ${view.periodLabel} ridership by station, change from ${view.compare.a}`}
       >
         <path
           className="water"
@@ -375,11 +372,11 @@ export default function SystemMap({
             </p>
           )}
           <p className="tooltip-value">
-            {stats ? formatNumber(view.metric === "avg" ? stats.avgMonthly : stats.total) : "No data"}
-            <span> {metricLabel}</span>
+            {amount === null ? "No data" : formatNumber(amount)}
+            <span> {view.valueNote}</span>
           </p>
           <p className="tooltip-meta">
-            {stats?.rank ? `Rank #${stats.rank} of ${layout.stations.length}` : "Not open"}
+            {rank ? `Rank #${rank} of ${layout.stations.length}` : "Not open"}
             {change !== null && ` · ${formatPercent(change)} vs ${view.compare.a}`}
           </p>
           {opened && opened !== data.meta.firstMonth && (

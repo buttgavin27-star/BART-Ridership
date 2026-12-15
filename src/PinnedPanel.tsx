@@ -1,8 +1,8 @@
 import { useState } from "react";
 import TrendChart from "./TrendChart";
 import { allYears, trend } from "./metrics";
-import { formatNumber } from "./format";
-import type { Metric, Ridership } from "./types";
+import { formatNumber, formatPercent } from "./format";
+import type { MapView, Metric, Ridership } from "./types";
 
 interface Props {
   data: Ridership;
@@ -14,10 +14,11 @@ interface Props {
   onHover: (code: string | null) => void;
   metric: Metric;
   year: number;
+  view: MapView;
 }
 
 export default function PinnedPanel({
-  data, pinned, color, nameOf, onRemove, onClear, onHover, metric, year,
+  data, pinned, color, nameOf, onRemove, onClear, onHover, metric, year, view,
 }: Props) {
   const [kind, setKind] = useState<"monthly" | "yearly">("monthly");
 
@@ -33,6 +34,7 @@ export default function PinnedPanel({
     );
   }
 
+  const monthMode = view.grain === "month";
   const labels = kind === "monthly" ? data.months : allYears(data).map(String);
   const series = pinned.map((code) => ({
     name: nameOf(code),
@@ -74,29 +76,34 @@ export default function PinnedPanel({
         <thead>
           <tr>
             <th scope="col">Station</th>
-            <th scope="col">{year}</th>
+            <th scope="col">{monthMode ? view.periodLabel : year}</th>
             <th scope="col">Rank</th>
-            <th scope="col">Vs 2019</th>
+            <th scope="col">{monthMode ? `Vs ${view.compare.a}` : "Vs 2019"}</th>
           </tr>
         </thead>
         <tbody>
           {pinned.map((code) => {
             const stats = data.yearly[code]?.[String(year)];
-            const pct = stats?.pctOf2019 ?? null;
+            const amount = monthMode
+              ? view.value[code] ?? null
+              : stats ? (metric === "avg" ? stats.avgMonthly : stats.total) : null;
+            const rank = monthMode ? view.rank[code] ?? null : stats?.rank ?? null;
+            const pct = monthMode ? view.compare.change[code] ?? null : stats?.pctOf2019 ?? null;
             return (
               <tr key={code}>
                 <th scope="row"><i style={{ background: color(code) }} />{nameOf(code)}</th>
-                <td>{stats ? formatNumber(metric === "avg" ? stats.avgMonthly : stats.total) : "—"}</td>
-                <td>{stats?.rank ? `#${stats.rank}` : "—"}</td>
-                <td>{pct === null ? "—" : `${pct.toFixed(1)}%`}</td>
+                <td>{amount === null ? "—" : formatNumber(amount)}</td>
+                <td>{rank ? `#${rank}` : "—"}</td>
+                <td>{pct === null ? "—" : monthMode ? formatPercent(pct) : `${pct.toFixed(1)}%`}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
       <p className="legend-copy">
-        {metric === "avg" ? "Average monthly ridership" : "Total ridership"} in {year}.
-        Percentages compare with the 2019 pre-pandemic average.
+        {monthMode
+          ? `${view.periodLabel} ridership. Percentages compare with ${view.compare.a}.`
+          : `${metric === "avg" ? "Average monthly ridership" : "Total ridership"} in ${year}. Percentages compare with the 2019 pre-pandemic average.`}
       </p>
     </section>
   );

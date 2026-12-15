@@ -1,4 +1,5 @@
-import { formatPercent } from "./format";
+import { formatPercent, monthName } from "./format";
+import type { CompareGrain } from "./types";
 
 interface Row {
   code: string;
@@ -12,6 +13,13 @@ interface Props {
   onChangeCompareYear: (year: number) => void;
   year: number;
   onChangeYear: (year: number) => void;
+  grain: CompareGrain;
+  onGrain: (grain: CompareGrain) => void;
+  month: number;
+  compareMonth: number;
+  onMonth: (month: number) => void;
+  onCompareMonth: (month: number) => void;
+  monthsByYear: Record<number, number[]>;
   rows: Row[];
   hovered: string | null;
   onHover: (code: string | null) => void;
@@ -20,42 +28,69 @@ interface Props {
 const SHOWN = 5;
 
 export default function CompareYears({
-  years, compareYear, onChangeCompareYear, year, onChangeYear, rows, hovered, onHover,
+  years, compareYear, onChangeCompareYear, year, onChangeYear,
+  grain, onGrain, month, compareMonth, onMonth, onCompareMonth, monthsByYear,
+  rows, hovered, onHover,
 }: Props) {
   const ranked = rows
     .filter((row): row is Row & { change: number } => row.change !== null)
     .sort((a, b) => b.change - a.change);
   const gains = ranked.filter((row) => row.change > 0).slice(0, SHOWN);
   const losses = ranked.filter((row) => row.change < 0).slice(-SHOWN).reverse();
+  const monthMode = grain === "month";
+  const baselineLabel = monthMode ? `${monthName(compareMonth)} ${compareYear}` : String(compareYear);
+  const currentLabel = monthMode ? `${monthName(month)} ${year}` : String(year);
 
   return (
     <section className="compare-years">
       <h2>Compare with</h2>
+      <div className="segmented small compare-grain" role="group" aria-label="Compare by">
+        <button type="button" aria-pressed={grain === "year"}
+          onClick={() => onGrain("year")}>Years</button>
+        <button type="button" aria-pressed={grain === "month"}
+          onClick={() => onGrain("month")}>Months</button>
+      </div>
       <div className="compare-pickers">
-        <label>
-          <span>Baseline</span>
-          <select
-            value={compareYear}
-            onChange={(event) => onChangeCompareYear(Number(event.target.value))}
-          >
-            {years.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
-          </select>
-        </label>
+        <div className="compare-side">
+          <span className="compare-caption">Baseline</span>
+          <div className="compare-selects">
+            {monthMode && (
+              <select className="month" aria-label="Baseline month" value={compareMonth}
+                onChange={(event) => onCompareMonth(Number(event.target.value))}>
+                {(monthsByYear[compareYear] ?? []).map((entry) => (
+                  <option key={entry} value={entry}>{monthName(entry)}</option>
+                ))}
+              </select>
+            )}
+            <select aria-label="Baseline year" value={compareYear}
+              onChange={(event) => onChangeCompareYear(Number(event.target.value))}>
+              {years.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
+            </select>
+          </div>
+        </div>
         <span className="arrow" aria-hidden="true">→</span>
-        <label>
-          <span>Year</span>
-          <select
-            value={year}
-            onChange={(event) => onChangeYear(Number(event.target.value))}
-          >
-            {years.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
-          </select>
-        </label>
+        <div className="compare-side">
+          <span className="compare-caption">{monthMode ? "Current" : "Year"}</span>
+          <div className="compare-selects">
+            {monthMode && (
+              <select className="month" aria-label="Month" value={month}
+                onChange={(event) => onMonth(Number(event.target.value))}>
+                {(monthsByYear[year] ?? []).map((entry) => (
+                  <option key={entry} value={entry}>{monthName(entry)}</option>
+                ))}
+              </select>
+            )}
+            <select aria-label="Year" value={year}
+              onChange={(event) => onChangeYear(Number(event.target.value))}>
+              {years.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
+            </select>
+          </div>
+        </div>
       </div>
 
       <h3>Gained most</h3>
       {gains.length === 0 && (
-        <p className="legend-copy">No station gained riders from {compareYear} to {year}.</p>
+        <p className="legend-copy">No station gained riders from {baselineLabel} to {currentLabel}.</p>
       )}
       <ul className="ranked">
         {gains.map((row) => (
@@ -74,7 +109,7 @@ export default function CompareYears({
 
       <h3>Lost most</h3>
       {losses.length === 0 && (
-        <p className="legend-copy">No station lost riders from {compareYear} to {year}.</p>
+        <p className="legend-copy">No station lost riders from {baselineLabel} to {currentLabel}.</p>
       )}
       <ul className="ranked">
         {losses.map((row) => (

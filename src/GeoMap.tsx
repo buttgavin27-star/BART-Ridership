@@ -308,22 +308,19 @@ export default function GeoMap({
       popup.remove();
       return;
     }
-    const stats = data.yearly[hovered]?.[String(view.year)];
+    const amount = view.value[hovered] ?? null;
+    const rank = view.rank[hovered] ?? null;
     const opened = data.stations.find((entry) => entry.code === hovered)?.firstMonth ?? null;
     const lines = station.lines.map((id) => lineById.get(id)?.name).join(" · ");
-    const metricLabel = view.metric === "avg"
-      ? `avg monthly riders in ${view.year}`
-      : `riders in ${view.year}`;
     const change = view.compare.change[hovered] ?? null;
     const flowLine = flow && hovered !== flow.focus
       ? `<p class="tooltip-flow"><strong>${formatNumber(flow.value[hovered] ?? 0)}</strong> ${
         flow.mode === "out" ? "to" : "from"} ${byCode.get(flow.focus)?.name ?? flow.focus}</p>`
       : "";
-    const value = `<p class="tooltip-value">${stats
-      ? formatNumber(view.metric === "avg" ? stats.avgMonthly : stats.total)
-      : "No data"}<span> ${metricLabel}</span></p>
-      <p class="tooltip-meta">${stats?.rank
-      ? `Rank #${stats.rank} of ${layout.stations.length}` : "Not open"}${
+    const value = `<p class="tooltip-value">${amount === null
+      ? "No data" : formatNumber(amount)}<span> ${view.valueNote}</span></p>
+      <p class="tooltip-meta">${rank
+      ? `Rank #${rank} of ${layout.stations.length}` : "Not open"}${
       change !== null ? ` · ${formatPercent(change)} vs ${view.compare.a}` : ""}</p>`;
     popup
       .setLngLat([latlng[1], latlng[0]])

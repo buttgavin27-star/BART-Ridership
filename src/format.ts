@@ -1,6 +1,6 @@
 import type { Ridership } from "./types";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+export const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const number = new Intl.NumberFormat("en-US");
@@ -12,7 +12,17 @@ export function formatNumber(value: number): string {
 /** "2018-05" -> "May 2018". */
 export function formatMonth(key: string): string {
   const [year, month] = key.split("-");
-  return `${MONTHS[Number(month) - 1]} ${year}`;
+  return `${MONTH_NAMES[Number(month) - 1]} ${year}`;
+}
+
+/** 1 -> "Jan". */
+export function monthName(month: number): string {
+  return MONTH_NAMES[month - 1] ?? "";
+}
+
+/** 2025 and 3 -> "2025-03". */
+export function monthKey(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, "0")}`;
 }
 
 /** "880,341" -> "880k", "1,234,567" -> "1.2M". */

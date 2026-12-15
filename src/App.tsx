@@ -9,16 +9,24 @@ import PinnedPanel from "./PinnedPanel";
 import RankChart from "./RankChart";
 import SystemMap from "./SystemMap";
 import { download, downloadDataUrl, svgToPng, toCsv } from "./exportFile";
-import { latestFullYear } from "./format";
-import { allYears, percentChange, stationValue, PIN_COLORS } from "./metrics";
+import { formatMonth, latestFullYear, monthKey } from "./format";
+import { allYears, monthValue, percentChange, stationValue, PIN_COLORS } from "./metrics";
 import { readUrlState, writeUrlState } from "./urlState";
 import type {
-  ColorMode, CompareView, FlowData, FlowMode, FlowView, GeoLayout, Layout, MapStyle, MapView,
-  Metric, Ridership, ViewMode,
+  ColorMode, CompareGrain, CompareView, FlowData, FlowMode, FlowView, GeoLayout, Layout, MapStyle,
+  MapView, Metric, Ridership, ViewMode,
 } from "./types";
 
 // The geographic map pulls in MapLibre, so it only loads when it is opened.
 const GeoMap = lazy(() => import("./GeoMap"));
+
+/** Closest month that exists for the year, so missing months are never shown as zero. */
+function nearestMonth(options: number[], desired: number): number {
+  if (options.length === 0 || options.includes(desired)) return desired;
+  return options.reduce((best, entry) => (
+    Math.abs(entry - desired) < Math.abs(best - desired) ? entry : best
+  ), options[0]);
+}
 
 export default function App() {
   const [initial] = useState(readUrlState);
@@ -36,6 +44,9 @@ export default function App() {
   const [flowError, setFlowError] = useState(false);
   const [pinned, setPinned] = useState<string[]>(initial.pinned ?? []);
   const [compareYear, setCompareYear] = useState(initial.compareYear ?? 2019);
+  const [compareGrain, setCompareGrain] = useState<CompareGrain>(initial.grain ?? "year");
+  const [month, setMonth] = useState(initial.month ?? 12);
+  const [compareMonth, setCompareMonth] = useState(initial.compareMonth ?? 12);
   const [hovered, setHovered] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [rankTop, setRankTop] = useState(15);
@@ -73,6 +84,15 @@ export default function App() {
 
   const years = useMemo(() => (data ? allYears(data) : []), [data]);
   const year = pickedYear ?? (data ? latestFullYear(data) : null);
+  const monthsByYear = useMemo(() => {
+    const map: Record<number, number[]> = {};
+    if (!data) return map;
+    for (const key of data.months) {
+      const [entryYear, entryMonth] = key.split("-").map(Number);
+      (map[entryYear] ??= []).push(entryMonth);
+    }
+    return map;
+  }, [data]);
 
   // A shared link may name a year that is not in the data.
   useEffect(() => {
@@ -86,6 +106,15 @@ export default function App() {
       setCompareYear(years.includes(2019) ? 2019 : years[0]);
     }
   }, [years, compareYear]);
+
+  // A month comparison needs a month that exists in the chosen year.
+  useEffect(() => {
+    if (!data || compareGrain !== "month" || year === null) return;
+    const nextMonth = nearestMonth(monthsByYear[year] ?? [], month);
+    if (nextMonth !== month) setMonth(nextMonth);
+    const nextCompareMonth = nearestMonth(monthsByYear[compareYear] ?? [], compareMonth);
+    if (nextCompareMonth !== compareMonth) setCompareMonth(nextCompareMonth);
+  }, [data, compareGrain, year, compareYear, month, compareMonth, monthsByYear]);
 
   // A shared link may name stations that are not on the map.
   useEffect(() => {
@@ -102,13 +131,16 @@ export default function App() {
       metric,
       pinned,
       compareYear,
+      grain: compareGrain,
+      month: compareGrain === "month" ? month : undefined,
+      compareMonth: compareGrain === "month" ? compareMonth : undefined,
       colours: colorMode,
       map: mapStyle,
       view: viewMode,
       flow: flowMode,
       focus: focus ?? undefined,
     });
-  }, [pickedYear, metric, pinned, compareYear, colorMode, mapStyle, viewMode, flowMode, focus]);
+  }, [pickedYear, metric, pinned, compareYear, compareGrain, month, compareMonth, colorMode, mapStyle, viewMode, flowMode, focus]);
 
   useEffect(() => {
     if (!playing || years.length === 0 || year === null) return;
@@ -140,17 +172,46 @@ export default function App() {
 
   const names = new Map(layout.stations.map((station) => [station.code, station.name]));
   const lineName = (id: string) => layout.lines.find((line) => line.id === id)?.name ?? id;
+  const monthMode = compareGrain === "month";
+  const currentMonthKey = monthMode ? monthKey(year, month) : null;
+  const baselineMonthKey = monthMode ? monthKey(compareYear, compareMonth) : null;
   const value: Record<string, number | null> = {};
   const aValue: Record<string, number | null> = {};
   const change: Record<string, number | null> = {};
   for (const station of layout.stations) {
-    value[station.code] = stationValue(data, station.code, year, metric);
-    aValue[station.code] = stationValue(data, station.code, compareYear, metric);
+    value[station.code] = monthMode && currentMonthKey
+      ? monthValue(data, station.code, currentMonthKey)
+      : stationValue(data, station.code, year, metric);
+    aValue[station.code] = monthMode && baselineMonthKey
+      ? monthValue(data, station.code, baselineMonthKey)
+      : stationValue(data, station.code, compareYear, metric);
     change[station.code] = percentChange(aValue[station.code], value[station.code]);
   }
-  const compare: CompareView = { a: compareYear, b: year, aValue, bValue: value, change };
-
-  const view: MapView = { metric, year, value, compare };
+  const rank: Record<string, number | null> = {};
+  for (const station of layout.stations) rank[station.code] = null;
+  if (monthMode) {
+    const ordered = layout.stations
+      .map((station) => ({ code: station.code, amount: value[station.code] }))
+      .filter((entry): entry is { code: string; amount: number } => entry.amount !== null)
+      .sort((a, b) => b.amount - a.amount);
+    ordered.forEach((entry, index) => { rank[entry.code] = index + 1; });
+  } else {
+    for (const station of layout.stations) {
+      rank[station.code] = data.yearly[station.code]?.[String(year)]?.rank ?? null;
+    }
+  }
+  const periodLabel = monthMode && currentMonthKey ? formatMonth(currentMonthKey) : String(year);
+  const baselineLabel = monthMode && baselineMonthKey ? formatMonth(baselineMonthKey) : String(compareYear);
+  const valueName = monthMode ? "ridership"
+    : metric === "avg" ? "average monthly ridership" : "total ridership";
+  const valueNote = monthMode ? `riders in ${periodLabel}`
+    : metric === "avg" ? `avg monthly riders in ${year}` : `riders in ${year}`;
+  const compare: CompareView = {
+    a: baselineLabel, b: periodLabel, aValue, bValue: value, change,
+  };
+  const view: MapView = {
+    metric, year, grain: compareGrain, periodLabel, valueName, valueNote, value, rank, compare,
+  };
   const flow: FlowView | null = flows ? flowView(flows, year, metric, flowMode, focus) : null;
   const focusName = focus ? names.get(focus) ?? focus : null;
   const busiest = Math.max(1, ...Object.values(value).map((entry) => entry ?? 0));
@@ -174,20 +235,19 @@ export default function App() {
     change: change[station.code] ?? null,
   }));
 
-  const metricName = metric === "avg" ? "average monthly ridership" : "total ridership";
-  const exportBase = `${compareYear}-to-${year}`;
+  const exportBase = monthMode && baselineMonthKey && currentMonthKey
+    ? `${baselineMonthKey}-to-${currentMonthKey}`
+    : `${compareYear}-to-${year}`;
 
   const exportCsv = () => {
     const rows: (string | number | null)[][] = [[
-      "Station", "Code", "Lines", `${year} ${metricName}`, "Rank",
-      `${compareYear} ${metricName}`, "Change %", "Change riders",
+      "Station", "Code", "Lines", `${view.periodLabel} ${view.valueName}`, "Rank",
+      `${view.compare.a} ${view.valueName}`, "Change %", "Change riders",
     ]];
     const ordered = [...layout.stations].sort((a, b) => (
-      (data.yearly[a.code]?.[String(year)]?.rank ?? 999)
-      - (data.yearly[b.code]?.[String(year)]?.rank ?? 999)
+      (view.rank[a.code] ?? 999) - (view.rank[b.code] ?? 999)
     ));
     for (const station of ordered) {
-      const stats = data.yearly[station.code]?.[String(year)];
       const from = aValue[station.code] ?? null;
       const to = value[station.code] ?? null;
       const delta = change[station.code];
@@ -196,7 +256,7 @@ export default function App() {
         station.code,
         station.lines.map(lineName).join(" / "),
         to === null ? null : Math.round(to),
-        stats?.rank ?? null,
+        view.rank[station.code] ?? null,
         from === null ? null : Math.round(from),
         delta === null ? null : delta.toFixed(1),
         from === null || to === null ? null : Math.round(to - from),
@@ -226,10 +286,6 @@ export default function App() {
     <div className="page">
       <header className="masthead">
         <h1>BART Ridership Explorer</h1>
-        <p>
-          {year} {metricName} by station, change from {compareYear}
-          {" · "}{data.meta.months} months of data
-        </p>
       </header>
 
       <main className="stage">
@@ -265,7 +321,7 @@ export default function App() {
               onHover={setHovered}
             />
           ) : viewMode === "table" ? (
-            <DataTable layout={layout} data={data} view={view} />
+            <DataTable layout={layout} view={view} />
           ) : mapStyle === "schematic" ? (
             <SystemMap
               layout={layout}
@@ -323,6 +379,7 @@ export default function App() {
               if (next === "off") setFocus(null);
             }}
             partialMonths={partial ? partial.months : null}
+            monthMode={monthMode}
           />
 
           <FlowPanel
@@ -345,6 +402,22 @@ export default function App() {
             onChangeCompareYear={setCompareYear}
             year={year}
             onChangeYear={setPickedYear}
+            grain={compareGrain}
+            onGrain={(next) => {
+              if (next === "month") {
+                const currentOptions = monthsByYear[year] ?? [];
+                const preferred = currentOptions.length
+                  ? currentOptions[currentOptions.length - 1] : month;
+                setMonth(preferred);
+                setCompareMonth(nearestMonth(monthsByYear[compareYear] ?? [], preferred));
+              }
+              setCompareGrain(next);
+            }}
+            month={month}
+            compareMonth={compareMonth}
+            onMonth={setMonth}
+            onCompareMonth={setCompareMonth}
+            monthsByYear={monthsByYear}
             rows={ranked}
             hovered={hovered}
             onHover={setHovered}
@@ -360,9 +433,10 @@ export default function App() {
             onHover={setHovered}
             metric={metric}
             year={year}
+            view={view}
           />
 
-          <Legend layout={layout} busiest={busiest} flowActive={flowMode !== "off"} />
+          <Legend layout={layout} busiest={busiest} flowActive={flowMode !== "off"} grain={compareGrain} />
 
           <section className="exports">
             <h2>Export</h2>

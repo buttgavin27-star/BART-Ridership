@@ -38,6 +38,14 @@ export function stationValue(
   return metric === "avg" ? stats.avgMonthly : stats.total;
 }
 
+/** Total riders (entries + exits) for one station in one month, or null. */
+export function monthValue(data: Ridership, code: string, month: string): number | null {
+  const index = data.months.indexOf(month);
+  if (index < 0) return null;
+  const pair = data.monthly[code]?.[index];
+  return pair ? pair[0] + pair[1] : null;
+}
+
 export function percentChange(from: number | null, to: number | null): number | null {
   if (from === null || to === null || from <= 0) return null;
   return ((to - from) / from) * 100;

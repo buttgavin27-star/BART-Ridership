@@ -1,14 +1,15 @@
 import { formatNumber } from "./format";
-import type { Layout } from "./types";
+import type { CompareGrain, Layout } from "./types";
 
 interface Props {
   layout: Layout;
   busiest: number;
   /** Flow mode changes what circle size means, so the size samples are hidden. */
   flowActive: boolean;
+  grain: CompareGrain;
 }
 
-export default function Legend({ layout, busiest, flowActive }: Props) {
+export default function Legend({ layout, busiest, flowActive, grain }: Props) {
   const samples = [busiest, busiest * 0.25, busiest * 0.02];
 
   return (
@@ -30,7 +31,7 @@ export default function Legend({ layout, busiest, flowActive }: Props) {
       <p className="legend-copy">
         {flowActive
           ? "Circle area and shade show riders between the chosen station and this station: bigger and darker means more riders. Ringed stations are interchanges."
-          : "Circle area is the selected year’s ridership: the bigger the circle, the busier the station. Ringed stations are interchanges."}
+          : `Circle area is the selected ${grain === "month" ? "month’s" : "year’s"} ridership: the bigger the circle, the busier the station. Ringed stations are interchanges.`}
       </p>
       {!flowActive && (
         <ul className="legend-sizes">

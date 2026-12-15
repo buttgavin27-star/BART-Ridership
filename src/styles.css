@@ -485,28 +485,44 @@ input[type="range"] {
   overflow: visible;
 }
 
+.compare-grain {
+  margin: 0 0 12px;
+}
+
 .compare-pickers {
   display: flex;
   align-items: flex-end;
   gap: 8px;
 }
 
-.compare-pickers label {
+.compare-side {
   display: flex;
   flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 3px;
   font-size: 11px;
   color: var(--muted);
 }
 
+.compare-selects {
+  display: flex;
+  gap: 4px;
+}
+
 .compare-pickers select {
+  flex: 1;
+  min-width: 0;
   padding: 5px 6px;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: #fff;
   color: var(--ink);
   font-size: 13px;
+}
+
+.compare-pickers select.month {
+  flex: 0 0 64px;
 }
 
 .arrow {

@@ -1,5 +1,7 @@
 export type LabelSide = "left" | "right" | "top" | "bottom";
 export type Metric = "avg" | "total";
+/** Compare whole years, or one month inside each year. */
+export type CompareGrain = "year" | "month";
 /** How stations are coloured on the map and in the rank chart. */
 export type ColorMode = "lines" | "random" | "off";
 
@@ -90,8 +92,10 @@ export interface FlowView {
 }
 
 export interface CompareView {
-  a: number;
-  b: number;
+  /** Display label of the baseline period: "2019" or "Jan 2019". */
+  a: string;
+  /** Display label of the current period: "2025" or "Mar 2025". */
+  b: string;
   aValue: Record<string, number | null>;
   bValue: Record<string, number | null>;
   change: Record<string, number | null>;
@@ -101,6 +105,14 @@ export interface CompareView {
 export interface MapView {
   metric: Metric;
   year: number;
+  grain: CompareGrain;
+  /** "2025" or "Mar 2025". */
+  periodLabel: string;
+  /** "average monthly ridership", "total ridership" or "ridership". */
+  valueName: string;
+  /** Short label for tooltips, e.g. "avg monthly riders in 2025". */
+  valueNote: string;
   value: Record<string, number | null>;
+  rank: Record<string, number | null>;
   compare: CompareView;
 }

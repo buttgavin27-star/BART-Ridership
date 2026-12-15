@@ -13,11 +13,13 @@ interface Props {
   flowMode: FlowMode;
   onFlowMode: (mode: FlowMode) => void;
   partialMonths: number | null;
+  /** Month comparison fixes the value to one month, so the yearly metric toggle is hidden. */
+  monthMode: boolean;
 }
 
 export default function Controls({
   years, year, onYear, playing, onTogglePlay, metric, onMetric,
-  colorMode, onColorMode, flowMode, onFlowMode, partialMonths,
+  colorMode, onColorMode, flowMode, onFlowMode, partialMonths, monthMode,
 }: Props) {
   return (
     <section className="controls" aria-label="Map controls">
@@ -45,14 +47,16 @@ export default function Controls({
         {years.map((entry) => <span key={entry}>{String(entry).slice(2)}</span>)}
       </div>
 
-      <div className="segmented metric" role="group" aria-label="Metric">
-        <button type="button" aria-pressed={metric === "avg"} onClick={() => onMetric("avg")}>
-          Avg monthly
-        </button>
-        <button type="button" aria-pressed={metric === "total"} onClick={() => onMetric("total")}>
-          Year total
-        </button>
-      </div>
+      {!monthMode && (
+        <div className="segmented metric" role="group" aria-label="Metric">
+          <button type="button" aria-pressed={metric === "avg"} onClick={() => onMetric("avg")}>
+            Avg monthly
+          </button>
+          <button type="button" aria-pressed={metric === "total"} onClick={() => onMetric("total")}>
+            Year total
+          </button>
+        </div>
+      )}
 
       <span className="control-label" id="color-label">Color</span>
       <div className="segmented triple" role="group" aria-labelledby="color-label">
