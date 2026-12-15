@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import Article from "./Article";
 import CompareYears from "./CompareYears";
 import Controls from "./Controls";
 import DataTable from "./DataTable";
@@ -217,6 +218,16 @@ export default function App() {
   const busiest = Math.max(1, ...Object.values(value).map((entry) => entry ?? 0));
   const partial = data.meta.partialYears.find((entry) => entry.year === year) ?? null;
   const pinColor = (code: string) => PIN_COLORS[pinned.indexOf(code)] ?? PIN_COLORS[0];
+  const changeGrain = (next: CompareGrain) => {
+    if (next === "month") {
+      const currentOptions = monthsByYear[year] ?? [];
+      const preferred = currentOptions.length
+        ? currentOptions[currentOptions.length - 1] : month;
+      setMonth(preferred);
+      setCompareMonth(nearestMonth(monthsByYear[compareYear] ?? [], preferred));
+    }
+    setCompareGrain(next);
+  };
   const pickStation = (code: string) => {
     if (flowMode !== "off") {
       setFocus((current) => (current === code ? null : code));
@@ -282,6 +293,49 @@ export default function App() {
     }
   };
 
+  const toolbar = (
+    <div className="map-toolbar">
+      <div className="segmented small map-switch" role="group" aria-label="View">
+        <button type="button" aria-pressed={viewMode === "map"}
+          onClick={() => setViewMode("map")}>Map</button>
+        <button type="button" aria-pressed={viewMode === "table"}
+          onClick={() => setViewMode("table")}>Table</button>
+        <button type="button" aria-pressed={viewMode === "chart"}
+          onClick={() => setViewMode("chart")}>Chart</button>
+        <button type="button" aria-pressed={viewMode === "article"}
+          onClick={() => setViewMode("article")}>Article</button>
+      </div>
+      {viewMode === "map" && (
+        <div className="segmented small map-switch" role="group" aria-label="Map style">
+          <button type="button" aria-pressed={mapStyle === "schematic"}
+            onClick={() => setMapStyle("schematic")}>Schematic</button>
+          <button type="button" aria-pressed={mapStyle === "geo"}
+            onClick={() => setMapStyle("geo")}>Geographic</button>
+        </div>
+      )}
+    </div>
+  );
+
+  if (viewMode === "article") {
+    return (
+      <div className="page">
+        <header className="masthead">
+          <h1>BART Ridership Explorer</h1>
+        </header>
+        <main className="article-stage">
+          {toolbar}
+          <Article />
+        </main>
+        <footer className="note">
+          Source: BART monthly origin-destination counts. {" "}
+          {data.meta.estimatedMonths.length > 0
+            && `January 2018 is reconstructed from the published day-type averages. `}
+          Independent project, not affiliated with BART.
+        </footer>
+      </div>
+    );
+  }
+
   return (
     <div className="page">
       <header className="masthead">
@@ -290,24 +344,7 @@ export default function App() {
 
       <main className="stage">
         <div className="map-stack" ref={mapHostRef}>
-          <div className="map-toolbar">
-            <div className="segmented small map-switch" role="group" aria-label="View">
-              <button type="button" aria-pressed={viewMode === "map"}
-                onClick={() => setViewMode("map")}>Map</button>
-              <button type="button" aria-pressed={viewMode === "table"}
-                onClick={() => setViewMode("table")}>Table</button>
-              <button type="button" aria-pressed={viewMode === "chart"}
-                onClick={() => setViewMode("chart")}>Chart</button>
-            </div>
-            {viewMode === "map" && (
-              <div className="segmented small map-switch" role="group" aria-label="Map style">
-                <button type="button" aria-pressed={mapStyle === "schematic"}
-                  onClick={() => setMapStyle("schematic")}>Schematic</button>
-                <button type="button" aria-pressed={mapStyle === "geo"}
-                  onClick={() => setMapStyle("geo")}>Geographic</button>
-              </div>
-            )}
-          </div>
+          {toolbar}
 
           {viewMode === "chart" ? (
             <RankChart
@@ -379,7 +416,8 @@ export default function App() {
               if (next === "off") setFocus(null);
             }}
             partialMonths={partial ? partial.months : null}
-            monthMode={monthMode}
+            grain={compareGrain}
+            onGrain={changeGrain}
           />
 
           <FlowPanel
@@ -403,16 +441,6 @@ export default function App() {
             year={year}
             onChangeYear={setPickedYear}
             grain={compareGrain}
-            onGrain={(next) => {
-              if (next === "month") {
-                const currentOptions = monthsByYear[year] ?? [];
-                const preferred = currentOptions.length
-                  ? currentOptions[currentOptions.length - 1] : month;
-                setMonth(preferred);
-                setCompareMonth(nearestMonth(monthsByYear[compareYear] ?? [], preferred));
-              }
-              setCompareGrain(next);
-            }}
             month={month}
             compareMonth={compareMonth}
             onMonth={setMonth}

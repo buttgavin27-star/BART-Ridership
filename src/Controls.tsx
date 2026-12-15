@@ -1,4 +1,4 @@
-import type { ColorMode, FlowMode, Metric } from "./types";
+import type { ColorMode, CompareGrain, FlowMode, Metric } from "./types";
 
 interface Props {
   years: number[];
@@ -13,14 +13,15 @@ interface Props {
   flowMode: FlowMode;
   onFlowMode: (mode: FlowMode) => void;
   partialMonths: number | null;
-  /** Month comparison fixes the value to one month, so the yearly metric toggle is hidden. */
-  monthMode: boolean;
+  grain: CompareGrain;
+  onGrain: (grain: CompareGrain) => void;
 }
 
 export default function Controls({
   years, year, onYear, playing, onTogglePlay, metric, onMetric,
-  colorMode, onColorMode, flowMode, onFlowMode, partialMonths, monthMode,
+  colorMode, onColorMode, flowMode, onFlowMode, partialMonths, grain, onGrain,
 }: Props) {
+  const monthMode = grain === "month";
   return (
     <section className="controls" aria-label="Map controls">
       <div className="year-row">
@@ -47,16 +48,19 @@ export default function Controls({
         {years.map((entry) => <span key={entry}>{String(entry).slice(2)}</span>)}
       </div>
 
-      {!monthMode && (
-        <div className="segmented metric" role="group" aria-label="Metric">
-          <button type="button" aria-pressed={metric === "avg"} onClick={() => onMetric("avg")}>
-            Avg monthly
-          </button>
-          <button type="button" aria-pressed={metric === "total"} onClick={() => onMetric("total")}>
-            Year total
-          </button>
-        </div>
-      )}
+      <div className="segmented triple metric" role="group" aria-label="Ridership period">
+        <button type="button" aria-pressed={!monthMode && metric === "avg"}
+          onClick={() => { if (monthMode) onGrain("year"); onMetric("avg"); }}>
+          Avg monthly
+        </button>
+        <button type="button" aria-pressed={!monthMode && metric === "total"}
+          onClick={() => { if (monthMode) onGrain("year"); onMetric("total"); }}>
+          Year total
+        </button>
+        <button type="button" aria-pressed={monthMode} onClick={() => onGrain("month")}>
+          One month
+        </button>
+      </div>
 
       <span className="control-label" id="color-label">Color</span>
       <div className="segmented triple" role="group" aria-labelledby="color-label">

@@ -14,7 +14,6 @@ interface Props {
   year: number;
   onChangeYear: (year: number) => void;
   grain: CompareGrain;
-  onGrain: (grain: CompareGrain) => void;
   month: number;
   compareMonth: number;
   onMonth: (month: number) => void;
@@ -29,7 +28,7 @@ const SHOWN = 5;
 
 export default function CompareYears({
   years, compareYear, onChangeCompareYear, year, onChangeYear,
-  grain, onGrain, month, compareMonth, onMonth, onCompareMonth, monthsByYear,
+  grain, month, compareMonth, onMonth, onCompareMonth, monthsByYear,
   rows, hovered, onHover,
 }: Props) {
   const ranked = rows
@@ -44,12 +43,6 @@ export default function CompareYears({
   return (
     <section className="compare-years">
       <h2>Compare with</h2>
-      <div className="segmented small compare-grain" role="group" aria-label="Compare by">
-        <button type="button" aria-pressed={grain === "year"}
-          onClick={() => onGrain("year")}>Years</button>
-        <button type="button" aria-pressed={grain === "month"}
-          onClick={() => onGrain("month")}>Months</button>
-      </div>
       <div className="compare-pickers">
         <div className="compare-side">
           <span className="compare-caption">Baseline</span>

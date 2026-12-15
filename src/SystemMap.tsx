@@ -5,35 +5,6 @@ import type { ColorMode, FlowView, Layout, MapView, Ridership } from "./types";
 
 const MAX_RADIUS = 20;
 const MIN_RADIUS = 3;
-const TRACK_GAP = 6;
-
-/** Left-to-right order of the parallel tracks, as on the published map. */
-const LANE: Record<string, number> = {
-  red: 0,
-  orange: 1,
-  yellow: 2,
-  blue: 3,
-  green: 4,
-  oak: 5,
-};
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-/** Segment normal, always oriented the same way (upwards), so adjacent lines keep
- *  their order through a bend instead of swapping sides and crossing over. */
-function normalOf(a: Point, b: Point): Point {
-  let dx = b.x - a.x;
-  let dy = b.y - a.y;
-  if (dy > 0 || (dy === 0 && dx < 0)) {
-    dx = -dx;
-    dy = -dy;
-  }
-  const length = Math.hypot(dx, dy) || 1;
-  return { x: -dy / length, y: dx / length };
-}
 
 /** Pie slice of a circle centred on the origin, for multi-line stations. */
 function wedgePath(radius: number, index: number, count: number): string {
@@ -132,46 +103,6 @@ export default function SystemMap({
     return spoken.join(", ");
   };
 
-  // Which lines run through each drawn point, so a shared track can be split into
-  // parallel bands. Bend points inherit the lines that use them.
-  const laneAt = useMemo(() => {
-    const lanes = new Map<string, string[]>();
-    for (const line of layout.lines) {
-      for (const [x, y] of line.path) {
-        const key = `${x},${y}`;
-        const ids = lanes.get(key) ?? [];
-        if (!ids.includes(line.id)) ids.push(line.id);
-        lanes.set(key, ids);
-      }
-    }
-    for (const ids of lanes.values()) ids.sort((a, b) => (LANE[a] ?? 9) - (LANE[b] ?? 9));
-    return lanes;
-  }, [layout]);
-
-  // One continuous polyline per line, offset sideways by its lane so shared track
-  // runs as parallel bands and never crosses at a corner.
-  const tracks = useMemo(() => layout.lines.map((line) => {
-    const points = line.path.map(([x, y]) => ({ x, y }));
-    const normals = points.map((point, i) => {
-      const parts: Point[] = [];
-      if (i > 0) parts.push(normalOf(points[i - 1], point));
-      if (i < points.length - 1) parts.push(normalOf(point, points[i + 1]));
-      const sum = parts.reduce((acc, part) => ({ x: acc.x + part.x, y: acc.y + part.y }),
-        { x: 0, y: 0 });
-      const length = Math.hypot(sum.x, sum.y) || 1;
-      return { x: sum.x / length, y: sum.y / length };
-    });
-    const at = (i: number) => {
-      const lane = laneAt.get(`${points[i].x},${points[i].y}`) ?? [line.id];
-      const offset = (lane.indexOf(line.id) - (lane.length - 1) / 2) * TRACK_GAP;
-      return `${points[i].x + normals[i].x * offset},${points[i].y + normals[i].y * offset}`;
-    };
-    return {
-      line,
-      points: line.path.map((_, i) => at(i)).join(" "),
-    };
-  }), [layout, laneAt]);
-
   const maxBasis = flow
     ? flow.max
     : Math.max(1, ...Object.values(view.value).map((entry) => entry ?? 0));
@@ -212,21 +143,21 @@ export default function SystemMap({
       >
         <path
           className="water"
-          d="M430 620 L540 680 L600 780 L560 880 L470 830 L420 720 Z"
+          d="M480 700 L640 700 L640 780 L700 840 L700 900 L620 980 L520 980 L480 940 Z"
         />
         <g className="place-labels" aria-hidden="true">
-          <text x={185} y={620}>SAN FRANCISCO</text>
-          <text x={190} y={930}>PENINSULA</text>
-          <text x={700} y={370}>OAKLAND</text>
-          <text x={880} y={330}>EAST BAY</text>
-          <text x={700} y={1080}>SAN JOSÉ</text>
+          <text x={120} y={620}>SAN FRANCISCO</text>
+          <text x={140} y={1120}>PENINSULA</text>
+          <text x={810} y={410}>OAKLAND</text>
+          <text x={1000} y={300}>EAST BAY</text>
+          <text x={760} y={1130}>SAN JOSÉ</text>
         </g>
 
         <g className="tracks">
-          {tracks.map(({ line, points }) => (
+          {layout.lines.map((line) => (
             <polyline
               key={line.id}
-              points={points}
+              points={line.path.map(([x, y]) => `${x},${y}`).join(" ")}
               fill="none"
               stroke={line.color}
               strokeWidth={6}

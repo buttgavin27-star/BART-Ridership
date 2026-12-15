@@ -6,7 +6,7 @@ export type CompareGrain = "year" | "month";
 export type ColorMode = "lines" | "random" | "off";
 
 /** Which panel fills the stage. */
-export type ViewMode = "map" | "table" | "chart";
+export type ViewMode = "map" | "table" | "chart" | "article";
 
 /** Flow mode: off, riders leaving a station, or riders arriving at it. */
 export type FlowMode = "off" | "out" | "in";

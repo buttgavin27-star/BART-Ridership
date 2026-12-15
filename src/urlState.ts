@@ -19,7 +19,7 @@ export interface UrlState {
 const METRICS: Metric[] = ["avg", "total"];
 const COLOR_MODES: ColorMode[] = ["lines", "random", "off"];
 const STYLES: MapStyle[] = ["schematic", "geo"];
-const VIEWS: ViewMode[] = ["map", "table", "chart"];
+const VIEWS: ViewMode[] = ["map", "table", "chart", "article"];
 const FLOW_MODES: FlowMode[] = ["out", "in", "off"];
 
 function pick<T extends string>(value: string | null, allowed: T[]): T | undefined {
