@@ -1,9 +1,15 @@
-import { formatPercent, monthName } from "./format";
+import { formatNumber, formatPercent, monthName } from "./format";
 import type { CompareGrain } from "./types";
 
 interface Row {
   code: string;
   name: string;
+  change: number | null;
+}
+
+interface Overall {
+  baseline: number | null;
+  current: number | null;
   change: number | null;
 }
 
@@ -20,6 +26,7 @@ interface Props {
   onCompareMonth: (month: number) => void;
   monthsByYear: Record<number, number[]>;
   rows: Row[];
+  overall: Overall;
   hovered: string | null;
   onHover: (code: string | null) => void;
 }
@@ -29,7 +36,7 @@ const SHOWN = 5;
 export default function CompareYears({
   years, compareYear, onChangeCompareYear, year, onChangeYear,
   grain, month, compareMonth, onMonth, onCompareMonth, monthsByYear,
-  rows, hovered, onHover,
+  rows, overall, hovered, onHover,
 }: Props) {
   const ranked = rows
     .filter((row): row is Row & { change: number } => row.change !== null)
@@ -78,6 +85,20 @@ export default function CompareYears({
               {years.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
             </select>
           </div>
+        </div>
+      </div>
+
+      <div className="overall">
+        <div className="overall-head">
+          <h3>Overall ridership</h3>
+          <span className={`ranked-value ${overall.change !== null && overall.change > 0 ? "up" : overall.change !== null && overall.change < 0 ? "down" : ""}`}>
+            {formatPercent(overall.change)}
+          </span>
+        </div>
+        <div className="overall-values">
+          <span>{overall.baseline === null ? "—" : formatNumber(overall.baseline)}</span>
+          <span className="arrow" aria-hidden="true">→</span>
+          <span>{overall.current === null ? "—" : formatNumber(overall.current)}</span>
         </div>
       </div>
 

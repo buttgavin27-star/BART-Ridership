@@ -245,6 +245,24 @@ export default function App() {
     name: station.name,
     change: change[station.code] ?? null,
   }));
+  const sumValues = (values: Record<string, number | null>) => {
+    let total = 0;
+    let count = 0;
+    for (const entry of Object.values(values)) {
+      if (entry !== null) {
+        total += entry;
+        count += 1;
+      }
+    }
+    return count > 0 ? total : null;
+  };
+  const overallBaseline = sumValues(aValue);
+  const overallCurrent = sumValues(value);
+  const overall = {
+    baseline: overallBaseline,
+    current: overallCurrent,
+    change: percentChange(overallBaseline, overallCurrent),
+  };
 
   const exportBase = monthMode && baselineMonthKey && currentMonthKey
     ? `${baselineMonthKey}-to-${currentMonthKey}`
@@ -447,6 +465,7 @@ export default function App() {
             onCompareMonth={setCompareMonth}
             monthsByYear={monthsByYear}
             rows={ranked}
+            overall={overall}
             hovered={hovered}
             onHover={setHovered}
           />

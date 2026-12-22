@@ -9,9 +9,8 @@ const PAD = { top: 30, right: 176, bottom: 28, left: 32 };
 /** Smallest gap between two station labels on the right, in viewBox units. */
 const LABEL_GAP = 14;
 
-/** Vertical room per extra station, and the smallest chart height. */
+/** Vertical room per rank row. */
 const ROW_GAP = 26;
-const MIN_HEIGHT = 800;
 
 
 interface Props {
@@ -51,7 +50,6 @@ export default function RankChart({
   );
   const focusYear = latestFullYear(data);
   const focusIndex = years.indexOf(focusYear);
-  const height = Math.max(MIN_HEIGHT, PAD.top + PAD.bottom + (topN - 1) * ROW_GAP);
 
   const series = useMemo(() => layout.stations
     .map((station) => ({
@@ -69,11 +67,11 @@ export default function RankChart({
     .slice(0, topN), [layout, data, years, topN, focusIndex, colorOf, lineColorsById]);
 
   const maxRank = Math.max(4, ...series.flatMap((entry) => entry.ranks.map((rank) => rank ?? 0)));
+  let height = PAD.top + PAD.bottom + (maxRank - 1) * ROW_GAP;
 
   const x = (index: number) => PAD.left
     + (index / Math.max(1, years.length - 1)) * (WIDTH - PAD.left - PAD.right);
-  const y = (rank: number) => PAD.top
-    + ((rank - 1) / Math.max(1, maxRank - 1)) * (height - PAD.top - PAD.bottom);
+  const y = (rank: number) => PAD.top + (rank - 1) * ROW_GAP;
 
   const plotted = series.map((entry) => {
     const parts: string[] = [];
@@ -108,9 +106,7 @@ export default function RankChart({
     labelY.set(label.code, label.y);
   }
   const overflow = labels.length > 0 ? labels[labels.length - 1].y - (height - PAD.bottom) : 0;
-  if (overflow > 0) {
-    for (const label of labels) labelY.set(label.code, label.y - overflow);
-  }
+  if (overflow > 0) height += overflow;
 
   const ticks = Array.from({ length: maxRank }, (_, index) => index + 1);
 

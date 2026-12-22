@@ -603,6 +603,39 @@ input[type="range"] {
   color: var(--muted);
 }
 
+.overall {
+  margin: 14px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #faf9f6;
+}
+
+.overall-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.overall-head h3 {
+  margin: 0;
+}
+
+.overall-values {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.overall-values .arrow {
+  padding-bottom: 0;
+}
+
 .ranked {
   margin: 0 0 10px;
 }
